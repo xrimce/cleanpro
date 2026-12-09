@@ -1,0 +1,37 @@
+You are reviewing a macOS GPU driver crash and a runtime fix. Work read-only; inspect the artifacts in /home/eouser/cleanpro.
+
+ENVIRONMENT
+- macOS 27.2 VM (Apple Virtualization), Apple Paravirtual GPU, 2 GB VRAM.
+- RobloxPlayer 0.749.653.7490003. The process loads the arm64e slice of /System/Library/Extensions/AppleParavirtGPUMetalIOGPUFamily.bundle (subtype=2).
+
+CRASH
+- SIGABRT, __assert_rtn inside AppleParavirtGPUMetalIOGPUFamily.
+- Function: -[AppleParavirtCommandBuffer endCurrentChunk].
+- Assert expression: _currentStorage[APVResourceClassCommandBuffer].currentOffset.
+- Preceded by thousands of: -[AppleParavirtCommandBuffer getCommandBufferBytes:]: adding another exec.
+- Storage at self+0x300: +0x00 buffer, +0x08 base, +0x10 size (0x20000 = 128 KB), +0x18 offset.
+- getCommandBufferBytes: (arm64e IMP 0x22ba4) calls split (IMP 0x22918) when byteCount + offset > size. split calls endCurrentChunk via msgSend. endCurrentChunk asserts currentOffset != 0: arm64e 0x226b8 `cbz w9, 0x22708` (assert block), arm64 0x21f74 `cbz w9, 0x21fc4`.
+- Fatal case: a single request larger than 128 KB when offset == 0.
+
+ARTIFACTS (in /home/eouser/cleanpro)
+- driver_arm64e, driver_arm64: slices extracted from the universal driver.
+- objc.txt: otool -oV dump of the arm64e slice.
+- PATCH.md: full writeup with addresses, lldb commands, results.
+- paravirtfix.m: the currently injected dylib (ObjC swizzle).
+- launch_patched.sh, README_PERSISTENT.md.
+
+FIXES TRIED
+1. lldb in-memory instruction patch at driver_base+0x226b8: 0x34000289 (cbz w9, assert) -> 0x340001a9 (cbz w9, epilogue 0x226ec). Home screen stable 20+ min. Joining a game produced 44,310 IOGPUMetalError and 22,154 kIOGPUCommandBufferCallbackErrorSubmissionsIgnored; app froze at ~100% CPU.
+2. Dylib code-page patch (same instruction) at image load: SIGBUS in the driver during MTLRegisterDevices (COW of the shared-cache code page).
+3. Current: ObjC swizzle of -[AppleParavirtCommandBuffer endCurrentChunk]. When currentOffset == 0, write 0 to the two bookkeeping fields ([self+0x308] and [self+0x378]+4) and return; otherwise call the original IMP. Running: 4,538 exec errors, 0 GPU errors, no crash after 3+ min.
+
+STRESS PLACE
+- Place 76303510442216 (private): 3,600 parts + 50 avatars + 300 animated UI frames. Reproduces the exec flood but never the fatal assert. A 2047x2047 EditableImage did not render in-game.
+
+QUESTIONS
+1. Inspect the driver slices and the swizzle. Is the zero-offset handling correct? What are [self+0x308] and [self+0x378] semantically?
+2. Why did the join-time GPU hang happen after the instruction patch? What state is corrupted?
+3. Propose a correct fix that avoids both the assert and the GPU hang: larger command storage, forcing split earlier, or handling oversized requests. Where is the storage size set (commandBufferResourceInfo +0x30)? Is it patchable at runtime?
+4. Risks of the current swizzle (calling convention, thread safety, ivar offsets across slices)?
+
+Return a concise engineering analysis and a prioritized plan. Do not modify files.

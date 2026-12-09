@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Nested third-party clone (upstream: chrrxs/robloxstudio-mcp)
+robloxstudio-mcp/
+
+# Build artifacts
+*.o
+*.dylib
+*.dSYM/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log

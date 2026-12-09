@@ -1,0 +1,15 @@
+STATUS UPDATE — the fix is running and stable.
+
+Current runtime: pid 20543, ~8 minutes uptime, 7,753 "adding another exec" errors, 0 IOGPUMetalError, 0 SubmissionsIgnored, no crash. The unpatched client died at ~4m45s / ~1,669 errors, so the swizzle is past the old failure point.
+
+The active fix is the ObjC swizzle in paravirtfix.m: when currentOffset == 0, it writes 0 to bufferPointer[0] (self+0x308) and _currentChunk+4 (self+0x378), then returns; otherwise it calls the original IMP.
+
+CONTINUE YOUR ANALYSIS. Do NOT use web search or browse. Use only the local artifacts in /home/eouser/cleanpro (driver_arm64e, driver_arm64, objc.txt, paravirtfix.m, PATCH.md).
+
+Give a concise final assessment:
+1. Is the swizzle safe and semantically correct? Any calling-convention, thread-safety, or ivar-offset risks?
+2. What exactly caused the join-time GPU hang after the raw instruction patch (44,310 IOGPUMetalError / 22,154 SubmissionsIgnored)?
+3. What is the best next fix: enlarge the command storage in setupResourcePools / IOGPUNewResourceArgs, force split earlier in getCommandBufferBytes:, or handle oversized requests? Where precisely would that be patched at runtime?
+4. Prioritized next steps.
+
+Keep it under 800 words. No web search.
